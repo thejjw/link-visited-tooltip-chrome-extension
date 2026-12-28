@@ -17,54 +17,79 @@ function pageHost(value) {
     return ['http:', 'https:', 'file:'].includes(page.protocol) ? page.hostname : null;
 }
 
-// Re-read before every privileged request; a cached renderer grant is not authorization.
-async function policy(tab) {
+// Share one snapshot across a badge refresh, never across privileged lookups.
+async function snapshot(id, display = false) {
     await trusted;
-    const key = pauseKey(tab.id);
     const [local, session, sync] = await Promise.all([
-        chrome.storage.local.get('lvt_disabled'), chrome.storage.session.get(key),
-        chrome.storage.sync.get({ ...preferences, domain_exclusions: [] })
+        chrome.storage.local.get('lvt_disabled'),
+        chrome.storage.session.get(id === undefined ? null : pauseKey(id)),
+        chrome.storage.sync.get(display ? { ...preferences, domain_exclusions: [] } : { domain_exclusions: [] })
     ]);
     const { domain_exclusions: domains, ...options } = sync;
+    return { disabled: local.lvt_disabled, session, domains, options };
+}
+
+function policy(tab, state) {
     const host = pageHost(tab.url);
-    const blocked = host && exclusion(host, domains);
-    const badge = local.lvt_disabled ? 'OFF' : session[key] ? 'II' : blocked ? 'X' : '';
-    return { options, domains, blocked, badge, allowed: host !== null && !badge };
+    const blocked = host && exclusion(host, state.domains);
+    const badge = state.disabled ? 'OFF' : state.session[pauseKey(tab.id)] ? 'II' : blocked ? 'X' : '';
+    return { blocked, badge, allowed: host !== null && !badge };
 }
 
 async function authorize(sender) {
     if (!sender.tab?.url || !sender.url) return null;
     const frame = pageHost(sender.url.startsWith('about:') ? sender.origin : sender.url);
     if (frame === null) return null;
-    const { allowed, domains, options } = await policy(sender.tab);
-    return allowed && !exclusion(frame, domains) ? options : null;
+    const state = await snapshot(sender.tab.id, true);
+    return policy(sender.tab, state).allowed && !exclusion(frame, state.domains) ? state.options : null;
 }
 
-// Refresh only affected tabs. Pages without a content script have no message receiver.
-async function refreshTab(tab, invalidate = true) {
-    if (invalidate) chrome.tabs.sendMessage(tab.id, { type: 'lvt:invalidate' }).catch(() => {});
-    const { badge, blocked } = await policy(tab);
-    const title = badge === 'OFF' ? message('disabled') : badge === 'II' ? message('paused') :
-        blocked ? message('excludedBy', blocked) : message('toggle');
-    await Promise.all([
-        chrome.action.setBadgeText({ tabId: tab.id, text: badge }),
-        chrome.action.setTitle({ tabId: tab.id, title })
-    ]);
+// Restricted pages and tabs closed during enumeration have no receiver.
+function notify(tab, type) {
+    chrome.tabs.sendMessage(tab.id, { type }).catch(() => {});
 }
 
-async function refreshAll() {
+// Prevent slow reads from overwriting a newer navigation or setting change.
+let generation = 0;
+const updating = new Map();
+async function updateBadge(tab, state, version) {
+    if (version !== generation) return;
+    const token = {};
+    updating.set(tab.id, token);
+    try {
+        const { badge, blocked } = policy(tab, await state);
+        if (version !== generation || updating.get(tab.id) !== token) return;
+        const title = badge === 'OFF' ? message('disabled') : badge === 'II' ? message('paused') :
+            blocked ? message('excludedBy', blocked) : message('toggle');
+        await Promise.all([
+            chrome.action.setBadgeText({ tabId: tab.id, text: badge }),
+            chrome.action.setTitle({ tabId: tab.id, title })
+        ]);
+    } finally {
+        if (updating.get(tab.id) === token) updating.delete(tab.id);
+    }
+}
+
+async function refreshAll(badges = true) {
+    const version = badges ? ++generation : generation;
     const tabs = await chrome.tabs.query({});
-    // A tab can close between enumeration and updating its action.
-    await Promise.allSettled(tabs.map(tab => refreshTab(tab)));
+    for (const tab of tabs) notify(tab, 'lvt:invalidate');
+    if (!badges || !tabs.length || version !== generation) return;
+    const state = snapshot();
+    await Promise.allSettled(tabs.map(tab => updateBadge(tab, state, version)));
 }
 chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'session') return refreshAll();
+    if (area !== 'session') return refreshAll(!!(changes.lvt_disabled || changes.domain_exclusions));
     for (const key of Object.keys(changes)) {
-        if (key.startsWith('paused:')) chrome.tabs.get(Number(key.slice(7))).then(tab => refreshTab(tab)).catch(() => {});
+        if (!key.startsWith('paused:')) continue;
+        chrome.tabs.get(Number(key.slice(7))).then(tab => {
+            notify(tab, 'lvt:invalidate');
+            return updateBadge(tab, snapshot(tab.id), generation);
+        }).catch(() => {});
     }
 });
-chrome.tabs.onUpdated.addListener((id, change, tab) => {
-    if (change.status === 'loading') refreshTab(tab, false).catch(() => {});
+chrome.tabs.onUpdated.addListener((_id, change, tab) => {
+    if (change.status === 'loading') updateBadge(tab, snapshot(tab.id), generation).catch(() => {});
 });
 chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove(pauseKey(id)));
 chrome.tabs.onReplaced.addListener(async (added, removed) => {
@@ -94,15 +119,24 @@ chrome.action.onClicked.addListener(async () => {
     await chrome.storage.local.set({ lvt_disabled: !lvt_disabled });
 });
 
-function manageDomains() {
-    return chrome.tabs.create({ url: chrome.runtime.getURL('options.html#domains') });
+// A spanning extension cannot open an extension page in a private window.
+async function openOptions(tab, domains = false) {
+    if (!domains && !tab?.incognito) return chrome.runtime.openOptionsPage();
+    const url = chrome.runtime.getURL('options.html' + (domains ? '#domains' : ''));
+    if (!tab?.incognito) return chrome.tabs.create({ url });
+    const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+    const normal = windows.find(item => !item.incognito);
+    if (!normal) return chrome.windows.create({ url, incognito: false });
+    await chrome.tabs.create({ url, windowId: normal.id });
+    return chrome.windows.update(normal.id, { focused: true });
 }
 chrome.contextMenus.onClicked.addListener(async ({ menuItemId }, tab) => {
-    if (menuItemId === 'options') return chrome.runtime.openOptionsPage();
-    if (menuItemId === 'manage') return manageDomains();
+    if (menuItemId === 'options') return openOptions(tab);
+    if (menuItemId === 'manage') return openOptions(tab, true);
     if (!tab) return;
     try {
-        if (menuItemId === 'pause') {
+        // Never add or remove synced domains from a private window.
+        if (menuItemId === 'pause' || (menuItemId === 'site' && tab.incognito)) {
             const key = pauseKey(tab.id);
             if ((await chrome.storage.session.get(key))[key]) await chrome.storage.session.remove(key);
             else await chrome.storage.session.set({ [key]: true });
@@ -113,7 +147,7 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId }, tab) => {
                 if (blocked && blocked !== host) return false;
                 if (!domains.delete(host)) domains.add(host);
             });
-            if (!changed) await manageDomains();
+            if (!changed) await openOptions(tab, true);
         }
     } catch {
         await chrome.action.setBadgeText({ tabId: tab.id, text: '!' });

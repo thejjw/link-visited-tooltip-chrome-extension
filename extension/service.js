@@ -34,12 +34,25 @@ async function handle(request, sender) {
     }
     if (typeof request.url !== 'string' || pageHost(request.url) === null) return '';
     const query = { url: new URL(request.url).href };
+    // Spanning workers have regular-profile access even for Incognito senders.
     const [visits, bookmarks] = await Promise.all([
-        chrome.history.getVisits(query).catch(() => []),
-        chrome.bookmarks.search(query).catch(() => [])
+        sender.tab.incognito ? [] : chrome.history.getVisits(query).catch(() => null),
+        chrome.bookmarks.search(query).catch(() => null)
     ]);
-    return formatVisit(visits, bookmarks.length > 0, options, request.details);
+    const bookmarked = !!bookmarks?.length;
+    if ((!visits && !bookmarked) || (!bookmarks && !visits?.length)) return { error: true };
+    return formatVisit(visits ?? [], bookmarked, options, request.details);
 }
+
+// Drop pending and visible results on individual or bulk deletion. Never send URLs
+// to tabs or remove the page-visible host in response to a history event.
+let clearing;
+chrome.history.onVisitRemoved.addListener(() => {
+    clearing ??= chrome.tabs.query({}).then(tabs => {
+        for (const tab of tabs) if (!tab.incognito) notify(tab, 'lvt:clear');
+    }).finally(() => { clearing = undefined; });
+    return clearing;
+});
 
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (request.type !== 'lvt:lookup' && request.type !== 'lvt:settings') return;

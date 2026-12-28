@@ -50,6 +50,7 @@ function invalidate() {
 }
 chrome.runtime.onMessage.addListener(request => {
     if (request.type === 'lvt:invalidate') invalidate();
+    if (request.type === 'lvt:clear') dismiss();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) invalidate(); });
 
@@ -141,7 +142,8 @@ async function lookup(request) {
         mount();
         const text = await chrome.runtime.sendMessage({ type: 'lvt:lookup', url: request.url, details: request.details });
         if (active !== request || request.dismissed) return;
-        if (text === null || text?.error) return invalidate();
+        if (text === null) return invalidate();
+        if (text?.error) return dismiss();
         if (!text || !current(request)) return;
         draw(text);
         const timed = settings.tooltip_autohide_enabled && settings.tooltip_autohide_hide_even_hovering;

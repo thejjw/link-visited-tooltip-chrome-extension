@@ -77,6 +77,7 @@ h3 {
 }
 
 #domain-input {
+    min-width: 0;
     flex: 1;
     padding: 12px;
     border: 2px solid #ddd;
@@ -140,6 +141,7 @@ h3 {
 }
 
 .domain-text {
+    overflow-wrap: anywhere;
     font-family: 'Courier New', monospace;
     font-size: 14px;
     color: #2c3e50;
@@ -304,7 +306,6 @@ footer {
     height: 6px;
     border-radius: 3px;
     background: linear-gradient(to right, #e3f2fd, #1976d2);
-    outline: none;
     -webkit-appearance: none;
     appearance: none;
 }
@@ -395,15 +396,16 @@ footer {
 }
 
 .tooltip-sample {
-    position: absolute;
-    top: 35px;
-    right: 30px;
-    background: rgba(0, 0, 0, 0.85);
+    position: relative;
+    margin: -8px 0 0 auto;
+    width: fit-content;
+    text-shadow: 0 0 3px black;
+    background: rgba(0, 0, 0, 0.2);
     color: white;
     padding: 6px 12px;
     border-radius: 6px;
     font-size: 14px;
-    white-space: nowrap;
+    white-space: pre-line;
     pointer-events: none;
     transition: background-color 0.3s ease;
 }
@@ -424,6 +426,7 @@ main {
 }
 
 .setting-label {
+    margin-bottom: 8px;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -479,6 +482,19 @@ main {
 
 .autohide-controls .input-group {
     max-width: 200px;
+}
+
+#delay {
+    width: 5em;
+    padding: 6px;
+}
+
+.status:not(:empty) {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    box-shadow: 0 2px 8px #0002;
 }
 
 #autohide-secs {

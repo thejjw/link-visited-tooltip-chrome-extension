@@ -1,315 +1,182 @@
 // SPDX-License-Identifier: zlib-acknowledgement
 // Copyright (c) 2025 @thejjw
 
-// Minimal content script for Chrome tooltip extension
-if (typeof browser === "undefined") {
-    var browser = chrome;
+// Keep the light DOM identical for hits and misses. Canvas avoids searchable text.
+const host = document.createElement('div');
+host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;contain:strict!important;overflow:clip!important;z-index:2147483647!important';
+const canvas = document.createElement('canvas');
+canvas.style.cssText = 'all:initial;position:absolute;pointer-events:none';
+const root = host.attachShadow({ mode: 'closed' });
+root.append(canvas);
+const ctx = canvas.getContext('2d');
+let settings;
+let active;
+let timer;
+let x = 0, y = 0;
+
+// A request owns its timers and replies only while it is the active object.
+function clear() {
+    clearTimeout(timer);
+    active = null;
+    if (canvas.width) canvas.width = 0;
 }
 
-let anchor = null;
-let tooltip_div = null;
-let lvt_disabled = false;
-let domain_excluded = false;
-let tooltip_opacity = 0.2; // Default opacity
-let autohide_enabled = false; // Default OFF
-let autohide_secs = 5; // Default timeout in seconds
-let autohide_hide_even_hovering = false; // Default: keep tooltip while still hovering
-let autohide_timer = null;
-let last_mouse = { x: 0, y: 0 };
-
-// Storage helper functions
-const storage = {
-    async get(key) {
-        try {
-            // Try sync storage first, fall back to local
-            const result = await browser.storage.sync.get(key);
-            return result[key];
-        } catch (error) {
-            console.warn('Sync storage not available, using local storage:', error);
-            const result = await browser.storage.local.get(key);
-            return result[key];
-        }
-    }
-};
-
-// Domain exclusion checking
-function isCurrentDomainExcluded(exclusions) {
-    if (!exclusions || !Array.isArray(exclusions)) {
-        return false;
-    }
-    
-    const currentHostname = window.location.hostname.toLowerCase();
-    
-    for (const exclusion of exclusions) {
-        const excludeDomain = exclusion.toLowerCase();
-        
-        // Exact match
-        if (currentHostname === excludeDomain) {
-            return true;
-        }
-        
-        // Subdomain match - check if current domain ends with "." + exclude domain
-        if (currentHostname.endsWith('.' + excludeDomain)) {
-            return true;
-        }
-    }
-    
-    return false;
-}
-
-// Check if extension should run on current domain
-async function checkDomainExclusion() {
+// Invalidate pending work immediately, including on batched sync changes.
+let revision = 0;
+async function loadSettings() {
+    const current = ++revision;
+    clear();
+    settings = null;
     try {
-        const exclusions = await storage.get('domain_exclusions');
-        domain_excluded = isCurrentDomainExcluded(exclusions);
-    } catch (error) {
-        console.warn('Failed to check domain exclusions:', error);
-        domain_excluded = false;
+        const [local, sync] = await Promise.all([
+            chrome.storage.local.get('lvt_disabled'),
+            chrome.storage.sync.get({ tooltip_opacity: 0.2, hover_delay: 0,
+                tooltip_autohide_enabled: false, tooltip_autohide_secs: 5,
+                tooltip_autohide_hide_even_hovering: false })
+        ]);
+        if (current === revision && !local.lvt_disabled) settings = sync;
+    } catch {
+        // Stay disabled if storage or the extension context is unavailable.
     }
 }
+chrome.storage.onChanged.addListener(loadSettings);
+loadSettings();
 
-// Listen for storage changes instead of messages
-browser.storage.onChanged.addListener((changes, areaName) => {
-    if (changes.lvt_disabled && areaName === 'local') {
-        lvt_disabled = !!changes.lvt_disabled.newValue;
-        if (lvt_disabled) hide_tooltip();
-    } else if (changes.domain_exclusions && areaName === 'sync') {
-        // Re-check domain exclusion status
-        checkDomainExclusion().then(() => {
-            if (domain_excluded) {
-                hide_tooltip();
-            }
-        });
-    } else if (changes.tooltip_opacity && areaName === 'sync') {
-        tooltip_opacity = changes.tooltip_opacity.newValue || 0.2;
-        // Reset tooltip div so it recreates with new opacity
-        if (tooltip_div) {
-            tooltip_div.remove();
-            tooltip_div = null;
-        }
-    } else if (changes.tooltip_autohide_enabled && areaName === 'sync') {
-        autohide_enabled = !!changes.tooltip_autohide_enabled.newValue;
-        if (!autohide_enabled) {
-            clearAutohide();
-        } else if (tooltip_div && tooltip_div.style.display === "block") {
-            scheduleAutohide();
-        }
-    } else if (changes.tooltip_autohide_secs && areaName === 'sync') {
-        autohide_secs = clampAutohideSecs(changes.tooltip_autohide_secs.newValue);
-        if (tooltip_div && tooltip_div.style.display === "block") {
-            scheduleAutohide();
-        }
-    } else if (changes.tooltip_autohide_hide_even_hovering && areaName === 'sync') {
-        autohide_hide_even_hovering = !!changes.tooltip_autohide_hide_even_hovering.newValue;
-        if (tooltip_div && tooltip_div.style.display === "block") {
-            scheduleAutohide();
-        }
-    }
-});
-
-// Clamp autohide timeout to a sane range (seconds)
-function clampAutohideSecs(value) {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return 5;
-    return Math.min(10, Math.max(1, Math.round(n)));
+// Keep the box on screen, flipping to the other side near an edge.
+function place(point, size, limit) {
+    return Math.max(0, Math.min(limit - size, point + 12 + size <= limit ? point + 12 : point - size - 12));
 }
 
-// Clear any pending autohide timer
-function clearAutohide() {
-    if (autohide_timer !== null) {
-        clearTimeout(autohide_timer);
-        autohide_timer = null;
-    }
+function draw(text) {
+    const lines = text.split('\n');
+    const font = '14px system-ui';
+    ctx.font = font;
+    const width = Math.min(host.clientWidth, Math.ceil(Math.max(...lines.map(line => ctx.measureText(line).width))) + 24);
+    const height = Math.min(host.clientHeight, lines.length * 20 + 10);
+    canvas.width = Math.ceil(width * devicePixelRatio);
+    canvas.height = Math.ceil(height * devicePixelRatio);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    position(width, height);
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    ctx.fillStyle = `rgba(0,0,0,${settings.tooltip_opacity})`;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height, 6);
+    ctx.fill();
+    ctx.font = font;
+    ctx.fillStyle = 'white';
+    ctx.shadowColor = 'black';
+    ctx.shadowBlur = 3 * devicePixelRatio;
+    lines.forEach((line, i) => ctx.fillText(line, 12, 20 + i * 20, width - 24));
 }
 
-// Schedule tooltip autohide after the configured timeout
-function scheduleAutohide() {
-    clearAutohide();
-    if (!autohide_enabled) return;
-    autohide_timer = setTimeout(onAutohideTimeout, autohide_secs * 1000);
+function position(width, height) {
+    const rect = active.keyboard ? active.node.getBoundingClientRect() : null;
+    canvas.style.left = place(rect?.left ?? x, width, host.clientWidth) + 'px';
+    canvas.style.top = place(rect?.bottom ?? y, height, host.clientHeight) + 'px';
 }
 
-// Check if the mouse pointer still points to the previous link
-function isStillHoveringAnchor() {
-    if (!anchor || !anchor.isConnected) return false;
+// Resolve HTML, image map and SVG links, including open shadow trees.
+function link(event) {
+    return event.composedPath().find(node => node instanceof Element && node.matches('a[href],area[href]'));
+}
+function destination(node) {
     try {
-        if (typeof anchor.matches === "function" && anchor.matches(":hover")) {
-            return true;
-        }
-    } catch (e) {
-        // Ignore invalid selector errors and fall through to elementFromPoint
+        return node.hasAttribute('href') ? new URL(node.getAttribute('href'), node.baseURI).href : null;
+    } catch {
+        return null;
     }
+}
+function current(request) {
+    return active === request && !request.dismissed && request.node.isConnected && destination(request.node) === request.url &&
+        request.node.matches(request.keyboard ? ':focus-within' : ':hover');
+}
+
+// Keep the link identity until a genuine exit, including across nested children.
+function dismiss() {
+    if (!active) return;
+    clearTimeout(timer);
+    active.dismissed = true;
+    canvas.width = 0;
+}
+
+function autoHide(request) {
+    if (!settings.tooltip_autohide_enabled) return;
+    timer = setTimeout(() => {
+        if (active !== request) return;
+        if (settings.tooltip_autohide_hide_even_hovering || !current(request)) dismiss();
+        else autoHide(request);
+    }, Math.max(1, Math.min(10, settings.tooltip_autohide_secs)) * 1000);
+}
+
+async function lookup(request) {
     try {
-        const el = document.elementFromPoint(last_mouse.x, last_mouse.y);
-        if (!el) return false;
-        if (typeof anchor.contains === "function" && anchor.contains(el)) return true;
-        if (typeof el.closest === "function" && el.closest("a, area") === anchor) return true;
-        return false;
-    } catch (e) {
-        return false;
+        if (!current(request)) return;
+        const text = await chrome.runtime.sendMessage({ type: 'lvt:lookup', url: request.url, details: request.details });
+        if (!text || !current(request)) return;
+        draw(text);
+        autoHide(request);
+    } catch {
+        // An update can invalidate the context even before sendMessage returns.
+        if (active === request) clear();
     }
 }
 
-// Autohide timeout handler: clear stale tooltips (e.g. page changed under cursor)
-function onAutohideTimeout() {
-    autohide_timer = null;
-    if (!autohide_enabled) return;
-    // Sub-option: always hide after timeout, even while still hovering.
-    // Tooltip reappears only when hover is re-initiated (leave and re-enter).
-    if (!autohide_hide_even_hovering && isStillHoveringAnchor()) {
-        scheduleAutohide();
-        return;
-    }
-    anchor = null;
-    hide_tooltip();
+function begin(node, keyboard, details = false) {
+    if (!settings) return;
+    if (node === active?.node && keyboard === active?.keyboard) return;
+    clear();
+    if (!node) return;
+    const url = destination(node);
+    if (!url) return;
+    if (!host.isConnected) document.documentElement.append(host);
+    const request = { node, keyboard, url, details };
+    active = request;
+    const delay = keyboard ? 0 : Math.min(2000, Math.max(0, settings.hover_delay));
+    if (delay) timer = setTimeout(() => lookup(request), delay);
+    else lookup(request);
 }
 
-// Initialize extension state
-async function initializeExtension() {
-    // Check disabled state
-    try {
-        const data = await browser.storage.local.get('lvt_disabled');
-        lvt_disabled = !!data.lvt_disabled;
-    } catch (error) {
-        console.warn('Failed to get disabled state:', error);
-    }
-    
-    // Check opacity setting
-    try {
-        const opacityData = await storage.get('tooltip_opacity');
-        // Default to 0.2 (transparent) if no setting exists
-        tooltip_opacity = opacityData !== undefined ? opacityData : 0.2;
-    } catch (error) {
-        console.warn('Failed to get opacity setting:', error);
-        // Default to transparent on error
-        tooltip_opacity = 0.2;
-    }
-
-    // Check autohide settings (default OFF, 5 seconds)
-    try {
-        const autohideEnabled = await storage.get('tooltip_autohide_enabled');
-        autohide_enabled = !!autohideEnabled;
-        const autohideSecs = await storage.get('tooltip_autohide_secs');
-        autohide_secs = autohideSecs !== undefined ? clampAutohideSecs(autohideSecs) : 5;
-        const autohideHideEvenHovering = await storage.get('tooltip_autohide_hide_even_hovering');
-        autohide_hide_even_hovering = !!autohideHideEvenHovering;
-    } catch (error) {
-        console.warn('Failed to get autohide settings:', error);
-        autohide_enabled = false;
-        autohide_secs = 5;
-        autohide_hide_even_hovering = false;
-    }
-    
-    // Check domain exclusions
-    await checkDomainExclusion();
+function pointer(event) {
+    if (!event.isTrusted || !settings) return;
+    // Tab scrolling can trigger mouseover under a stationary cursor.
+    if (active?.keyboard && x === event.clientX && y === event.clientY) return;
+    const movedFromKeyboard = active?.keyboard;
+    x = event.clientX;
+    y = event.clientY;
+    // Transitions inside one shadow tree need not bubble to the document.
+    if (event.type === 'mousemove' && !movedFromKeyboard && !event.target.shadowRoot) return;
+    begin(link(event), false, event.shiftKey);
 }
-
-// Initialize when content script loads
-initializeExtension();
-
-function show_tooltip(text, x, y) {
-    if (lvt_disabled || domain_excluded) return;
-    last_mouse = { x, y };
-    if (!tooltip_div) {
-        tooltip_div = document.createElement("div");
-        tooltip_div.style.position = "fixed";
-        // Use the current opacity setting
-        tooltip_div.style.background = `rgba(0,0,0,${tooltip_opacity})`;
-        tooltip_div.style.color = "#fff";
-        tooltip_div.style.padding = "6px 12px";
-        tooltip_div.style.borderRadius = "6px";
-        tooltip_div.style.fontSize = "14px";
-        tooltip_div.style.zIndex = 2147483647;
-        tooltip_div.style.pointerEvents = "none";
-        tooltip_div.style.maxWidth = "400px";
-        tooltip_div.style.whiteSpace = "pre-line";
-        document.body.appendChild(tooltip_div);
-    }
-    tooltip_div.textContent = text;
-    tooltip_div.style.left = (x + 12) + "px";
-    tooltip_div.style.top = (y + 12) + "px";
-    tooltip_div.style.display = "block";
-    scheduleAutohide();
-}
-
-function hide_tooltip() {
-    clearAutohide();
-    if (tooltip_div) {
-        tooltip_div.style.display = "none";
-    }
-}
-
-document.addEventListener("mouseover", function(e) {
-    if (lvt_disabled || domain_excluded) return;
-    last_mouse = { x: e.clientX, y: e.clientY };
-    let a;
-    for (a = e.target; a !== null; a = a.parentElement) {
-        if (a.tagName === "A" || a.tagName === "AREA") {
-            break;
-        }
-    }
-    if (a === anchor) {
-        // Still over the same link: refresh autohide timer unless
-        // "hide even while hovering" is set (then it hides unless re-initiated)
-        if (a !== null && !autohide_hide_even_hovering && tooltip_div && tooltip_div.style.display === "block") {
-            scheduleAutohide();
-        }
-        return;
-    }
-    anchor = a;
-    if (a === null) {
-        hide_tooltip();
-        return;
-    }
-    browser.runtime.sendMessage({ type: "lsr:check_visited", url: a.href })
-        .then(result => {
-            let tooltipText = "";
-            
-            // Add bookmark symbol if bookmarked
-            if (result && result.bookmarked) {
-                tooltipText += "★ ";
-            }
-            
-            // Add visit information if visited
-            if (result && result.visited && typeof result.elapsed === "number") {
-                let ago = "";
-                if (result.elapsed < 60) {
-                    ago = "just now";
-                } else if (result.elapsed < 3600) {
-                    let minutes = Math.floor(result.elapsed / 60);
-                    ago = `${minutes} min${minutes !== 1 ? "s" : ""}`;
-                } else if (result.elapsed < 86400) { // less than a day
-                    let hours = Math.floor(result.elapsed / 3600);
-                    let minutes = Math.floor((result.elapsed % 3600) / 60);
-                    ago = `${hours} hour${hours !== 1 ? "s" : ""}`;
-                    if (minutes > 0) ago += `, ${minutes} min${minutes !== 1 ? "s" : ""}`;
-                } else {
-                    let days = Math.floor(result.elapsed / 86400);
-                    ago = `${days} day${days !== 1 ? "s" : ""}`;
-                }
-                tooltipText += `Visited ${ago} ago`;
-            } else if (result && result.bookmarked) {
-                // If bookmarked but not visited, just show "Bookmarked"
-                tooltipText += "Bookmarked";
-            }
-            
-            // Show tooltip if we have any information to display
-            if (tooltipText) {
-                show_tooltip(tooltipText, e.clientX, e.clientY);
-            } else {
-                hide_tooltip();
-            }
-        })
-        .catch(() => hide_tooltip());
+document.addEventListener('mouseover', pointer, true);
+document.addEventListener('mousemove', pointer, true);
+document.addEventListener('mouseout', event => {
+    if (!event.isTrusted || !active || active.keyboard) return;
+    if (event.relatedTarget instanceof Node && active.node.contains(event.relatedTarget)) return;
+    clear();
 }, true);
 
-document.addEventListener("mousemove", function(e) {
-    last_mouse = { x: e.clientX, y: e.clientY };
+// Script-driven focus() also fires trusted focus events. Follow only real Tab input.
+document.addEventListener('keydown', event => {
+    if (!event.isTrusted) return;
+    if (event.key === 'Escape') dismiss();
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const before = event.composedPath()[0];
+    setTimeout(() => {
+        let node = document.activeElement;
+        while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+        if (node !== before) begin(node?.closest('a[href],area[href]'), true);
+    }, 0);
 }, true);
-
-document.addEventListener("mouseout", function(e) {
-    if (anchor !== null) {
-        hide_tooltip();
-        anchor = null;
-    }
+document.addEventListener('focusout', event => {
+    if (event.isTrusted && active?.keyboard) clear();
+}, true);
+window.addEventListener('blur', clear);
+window.addEventListener('pagehide', clear);
+window.addEventListener('resize', clear);
+window.addEventListener('scroll', () => {
+    if (!active) return;
+    if (active.keyboard) {
+        if (canvas.width) position(canvas.clientWidth, canvas.clientHeight);
+    } else if (!active.node.matches(':hover')) clear();
 }, true);

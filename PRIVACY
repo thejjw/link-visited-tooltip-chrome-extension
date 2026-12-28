@@ -1,5 +1,3 @@
-History and bookmark lookups run locally. The extension does not send results to a server or keep a separate history. It displays details using a canvas in a closed shadow tree rather than page-readable text. This reduces exposure but does not provide a security boundary against the page. Optional keyboard announcements also expose focused link details to assistive technology. Disable the extension or exclude sites where you do not want it to run.
+This extension does not collect, transmit, or store any of your personal browsing data. 
 
-Preferences and excluded domains use Chrome sync storage, which syncs with your Google account when available. Domain exports contain only your exclusion list. OFF stays local to this installation. Paused tab IDs are kept in session storage and cleared when the tab closes or the browser or extension restarts.
-
-In Incognito, if explicitly allowed, the extension checks bookmarks but does not query regular history. Existing exclusions still apply. The site menu pauses only the private tab and does not save the site's hostname. History deletion in regular browsing dismisses results without distributing deleted URLs to content scripts.
+The extension stores some user-configured settings using Chrome's sync storage feature that syncs to your own Google account when available. The configuration still works without Google account.

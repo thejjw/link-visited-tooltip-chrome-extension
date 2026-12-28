@@ -5,6 +5,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const extract = require('./extract.cjs');
 
 // Keep both the profile and unpacked path stable so Chrome updates the same installation.
 test('unpacked upgrade from 1.6.0 preserves OFF, preferences and bookmark access', async t => {
@@ -33,7 +34,7 @@ test('unpacked upgrade from 1.6.0 preserves OFF, preferences and bookmark access
         });
     } finally { await old.close(); }
     fs.rmSync(ext, { recursive: true });
-    fs.cpSync(path.join(repo, 'extension'), ext, { recursive: true });
+    extract(t, ext);
     const context = await launch();
     try {
         const worker = await service(context);

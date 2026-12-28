@@ -1,12 +1,12 @@
 // Run with playwright-core and its matching Chromium, in a disposable browser profile.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
-const path = require('node:path');
+const extract = require('./extract.cjs');
 const { test } = require('node:test');
 
 // Observe the isolated world via DevTools; never expose test hooks to web pages.
 test('hover, keyboard, privacy and preferences in Chromium', async t => {
-    const dir = path.resolve(__dirname, '../extension');
+    const dir = extract(t);
     const context = await chromium.launchPersistentContext('', {
         channel: 'chromium', headless: true, deviceScaleFactor: 1.5,
         args: ['--lang=en-US', `--disable-extensions-except=${dir}`, `--load-extension=${dir}`]
@@ -76,8 +76,20 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     await page.mouse.move(200, 200);
     await page.hover('#a');
     await until('canvas.width > 0');
+    const beforeChange = await read('sent');
     await page.evaluate(() => { document.querySelector('#a').href = '/unknown'; });
     await until('!canvas.width');
+    await page.evaluate(() => { document.querySelector('#a').href = location.href; });
+    await page.hover('#a span:last-child');
+    assert.equal(await read('sent'), beforeChange);
+    await worker.evaluate(() => chrome.history.addUrl({ url: 'http://localhost/' }));
+    await page.mouse.move(200, 200);
+    await page.hover('#a');
+    await until('canvas.width && active.url === location.href');
+    const hostBeforeDelete = await observable();
+    await worker.evaluate(() => chrome.history.deleteUrl({ url: 'http://localhost/' }));
+    await until('!canvas.width && active.dismissed');
+    assert.deepEqual(await observable(), hostBeforeDelete);
     await page.evaluate(() => { document.querySelector('#a').href = '/visited'; });
     await page.mouse.move(200, 200);
     await page.evaluate(() => {
@@ -122,6 +134,17 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     await page.mouse.move(200, 200);
     await read('finish("Visited just now"); finish = null');
     assert.equal(await read('canvas.width'), 0);
+    await page.hover('#a');
+    await until('typeof finish === "function"');
+    await worker.evaluate(async () => {
+        const url = 'http://localhost/removed';
+        await chrome.history.addUrl({ url });
+        await chrome.history.deleteUrl({ url });
+    });
+    await until('active?.dismissed');
+    await read('finish("Visited just now"); finish = null');
+    assert.equal(await read('canvas.width'), 0);
+    await page.mouse.move(200, 200);
     await page.hover('#a');
     await until('typeof finish === "function"');
     await worker.evaluate(() => chrome.storage.local.set({ lvt_disabled: true }));
@@ -196,4 +219,70 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     await options.waitForFunction(() => document.querySelector('#transparency-slider').value === '0.2');
     assert.equal(await options.isChecked('#announce'), false);
     assert.equal(await options.inputValue('#position'), 'auto');
+
+});
+
+test('Incognito opt-in shows only bookmarks and opens preferences in regular windows', async t => {
+    const dir = extract(t);
+    const fs = require('node:fs');
+    const profile = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'lvt-private-'));
+    const launch = () => chromium.launchPersistentContext(profile, {
+        channel: 'chromium', headless: true,
+        args: ['--lang=en-US', `--disable-extensions-except=${dir}`, `--load-extension=${dir}`]
+    });
+    const first = await launch();
+    const initialWorker = first.serviceWorkers()[0] || await first.waitForEvent('serviceworker');
+    const origin = new URL(initialWorker.url()).host;
+    try {
+        const manager = await first.newPage();
+        await manager.goto(`chrome://extensions/?id=${origin}`);
+        await manager.locator('#allow-incognito').click();
+        await manager.waitForFunction(id => new Promise(resolve => {
+            chrome.developerPrivate.getExtensionInfo(id, info => resolve(info?.incognitoAccess.isActive));
+        }), origin, { timeout: 5000 });
+    } finally { await first.close(); }
+    // Restart after changing Chrome's per-profile permission to get a fresh worker.
+    const context = await launch();
+    t.after(async () => {
+        await context.close();
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+    });
+    const service = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 8000 });
+    await service.evaluate(async () => {
+        await chrome.history.addUrl({ url: 'http://localhost/visited' });
+        await chrome.bookmarks.create({ title: 'Saved', url: 'http://localhost/unknown' });
+    });
+    assert.ok(await service.evaluate(() => chrome.extension.isAllowedIncognitoAccess()));
+    const opened = context.waitForEvent('page', { timeout: 5000 });
+    const privateId = await service.evaluate(async () => {
+        const win = await chrome.windows.create({ incognito: true, url: 'about:blank' });
+        return win.id;
+    });
+    const privatePage = await opened;
+    const privateSession = await context.newCDPSession(privatePage);
+    let privateWorld;
+    privateSession.on('Runtime.executionContextCreated', ({ context }) => {
+        if (context.origin.includes(origin)) privateWorld = context.id;
+    });
+    await privateSession.send('Runtime.enable');
+    await privatePage.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<p>Private</p>' }));
+    await privatePage.goto('http://localhost/');
+    assert.ok(privateWorld);
+    const result = await privateSession.send('Runtime.evaluate', {
+        contextId: privateWorld, awaitPromise: true, returnByValue: true,
+        expression: `Promise.all(['/visited','/unknown'].map(path => chrome.runtime.sendMessage({
+            type: 'lvt:lookup', url: location.origin + path, details: true
+        })))`
+    });
+    assert.deepEqual(result.result.value, ['', '\u2605 Bookmarked']);
+    for (const domains of [false, true]) {
+        const settingsPage = context.waitForEvent('page', { timeout: 5000 });
+        await service.evaluate(async ([id, manage]) => {
+            const [tab] = await chrome.tabs.query({ windowId: id });
+            await openOptions(tab, manage);
+        }, [privateId, domains]);
+        const regular = await settingsPage;
+        await regular.waitForURL(`chrome-extension://${origin}/options.html${domains ? '#domains' : ''}`);
+        assert.equal(await regular.evaluate(() => chrome.extension.inIncognitoContext), false);
+    }
 });

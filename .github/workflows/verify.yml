@@ -17,7 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run browser:install
       - run: npm test
-      - run: ./tests/package.ps1
+        shell: powershell
       - uses: actions/upload-artifact@v7
         with:
           name: extension

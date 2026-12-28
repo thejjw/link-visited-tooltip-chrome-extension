@@ -1,8 +1,10 @@
 {
     "manifest_version": 3,
-    "name": "Link Visited Tooltip",
-    "version": "1.6.1",
-    "description": "Shows a tooltip on link hover indicating when a link was last visited.",
+    "name": "__MSG_appName__",
+    "default_locale": "en",
+    "minimum_chrome_version": "123",
+    "version": "1.6.2",
+    "description": "__MSG_description__",
     "author": "@thejjw",
     "icons": {
         "16": "icons/icon16.png",
@@ -10,8 +12,8 @@
         "48": "icons/icon48.png",
         "128": "icons/icon128.png"
     },
-    "optional_permissions": ["bookmarks"],
     "permissions": [
+        "bookmarks",
         "history",
         "storage",
         "contextMenus"
@@ -20,7 +22,7 @@
         "<all_urls>"
     ],
     "background": {
-        "service_worker": "worker.js"
+        "service_worker": "service.js"
     },
     "action": {
         "default_icon": {
@@ -29,7 +31,7 @@
             "48": "icons/icon48.png",
             "128": "icons/icon128.png"
         },
-        "default_title": "Click to disable/enable the tooltip"
+        "default_title": "__MSG_toggle__"
     },
     "options_ui": {
         "page": "options.html",

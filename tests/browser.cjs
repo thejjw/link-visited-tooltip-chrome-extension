@@ -9,7 +9,7 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     const dir = path.resolve(__dirname, '../extension');
     const context = await chromium.launchPersistentContext('', {
         channel: 'chromium', headless: true, deviceScaleFactor: 1.5,
-        args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`]
+        args: ['--lang=en-US', `--disable-extensions-except=${dir}`, `--load-extension=${dir}`]
     });
     t.after(() => context.close());
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
@@ -44,9 +44,11 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: html }));
     await worker.evaluate(() => chrome.history.addUrl({ url: 'http://localhost/visited' }));
     await page.goto('http://localhost/');
-    await until('typeof settings !== "undefined" && settings');
+    await until('typeof eligible === "function"');
+    assert.equal(await read('!!host'), false);
     await read(`globalThis.sent = 0; const send = chrome.runtime.sendMessage.bind(chrome.runtime);
-        chrome.runtime.sendMessage = (...args) => { sent++; return send(...args); }`);
+        chrome.runtime.sendMessage = (...args) => { if (args[0].type === 'lvt:lookup') sent++; return send(...args); }`);
+    assert.equal(await read('(async () => { try { await chrome.storage.sync.get(null); return true; } catch { return false; } })()'), false);
     await page.evaluate(() => {
         const a = document.querySelector('a');
         a.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
@@ -71,6 +73,35 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     await page.keyboard.press('Escape');
     await page.hover('#a span:first-child');
     assert.equal(await read('canvas.width'), 0);
+    await page.mouse.move(200, 200);
+    await page.hover('#a');
+    await until('canvas.width > 0');
+    await page.evaluate(() => { document.querySelector('#a').href = '/unknown'; });
+    await until('!canvas.width');
+    await page.evaluate(() => { document.querySelector('#a').href = '/visited'; });
+    await page.mouse.move(200, 200);
+    await page.evaluate(() => {
+        const dialog = document.createElement('dialog');
+        dialog.innerHTML = '<a href="/visited">Dialog link</a>';
+        document.body.append(dialog);
+        dialog.showModal();
+    });
+    await page.hover('dialog a');
+    await until('canvas.width && canvas.matches(":popover-open")');
+    await page.evaluate(() => document.querySelector('dialog').remove());
+    await until('!canvas.width');
+    await page.evaluate(() => {
+        const menu = document.createElement('div');
+        menu.popover = 'auto';
+        menu.innerHTML = '<a href="/visited">Menu link</a>';
+        document.body.append(menu);
+        menu.showPopover();
+    });
+    await page.hover('[popover] a');
+    await until('canvas.width');
+    assert.ok(await page.evaluate(() => document.querySelector('[popover]').matches(':popover-open')));
+    await page.evaluate(() => document.querySelector('[popover]').remove());
+    await until('!canvas.width');
     await page.hover('#edge');
     await until('canvas.width > 0');
     assert.ok(await read('canvas.getBoundingClientRect().right <= innerWidth && canvas.getBoundingClientRect().bottom <= innerHeight'));
@@ -98,31 +129,71 @@ test('hover, keyboard, privacy and preferences in Chromium', async t => {
     await read('finish("Visited just now"); chrome.runtime.sendMessage = send');
     assert.equal(await read('canvas.width'), 0);
     await worker.evaluate(() => chrome.storage.local.set({ lvt_disabled: false }));
-    await until('settings');
     const options = await context.newPage();
     await options.goto(`chrome-extension://${origin}/options.html`);
     await options.setViewportSize({ width: 375, height: 800 });
-    assert.equal(await options.inputValue('#transparency-slider'), '0.2');
+    await options.waitForFunction(() => document.querySelector('#transparency-slider').value === '0.2');
+    await options.emulateMedia({ colorScheme: 'dark' });
+    await options.check('#announce');
+    await options.selectOption('#position', 'top-left');
     await options.click('[data-value="0.65"]');
     await options.check('#timestamp');
     await options.check('#count');
     await options.fill('#delay', '120');
     await options.press('#delay', 'Tab');
-    await until('settings?.hover_delay === 120 && settings.tooltip_opacity === 0.65');
+    await options.waitForFunction(async () => (await chrome.storage.sync.get('hover_delay')).hover_delay === 120);
+    await page.bringToFront();
+    await page.focus('#b');
+    await page.keyboard.press('Tab');
+    await until('canvas.width && active.keyboard && settings.announce');
+    assert.ok(await read('settings.hover_delay === 120 && settings.tooltip_opacity === 0.65'));
+    const tree = await session.send('Accessibility.getFullAXTree');
+    assert.ok(tree.nodes.some(n => n.name?.value?.includes('Visited just now')));
+    assert.equal(await page.evaluate(() => window.find('Visited just now')), false);
+    await options.bringToFront();
     await options.fill('#domain-input', 'LOCALHOST');
     await options.press('#domain-input', 'Enter');
     await options.waitForSelector('.domain-item');
     assert.equal(await options.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const download = options.waitForEvent('download');
+    await options.click('#export');
+    const exported = await download;
+    assert.deepEqual(JSON.parse(require('node:fs').readFileSync(await exported.path(), 'utf8')), ['localhost']);
+    const importList = entries => options.setInputFiles('#file', {
+        name: 'domains.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(entries))
+    });
+    await importList(['safe.test', 'https://bad.test']);
+    await options.waitForSelector('#status.error');
+    assert.equal(await options.locator('.domain-item').count(), 1);
+    await importList(['LOCALHOST', 'my_app.test', 'my_app.test']);
+    await options.waitForFunction(() => document.querySelectorAll('.domain-item').length === 2);
+    await options.locator('.domain-item').filter({ hasText: 'my_app.test' }).locator('button').click();
+    await options.waitForFunction(() => document.querySelectorAll('.domain-item').length === 1);
     if (process.env.SCREENSHOTS) {
         await options.screenshot({ path: 'mobile.png', fullPage: true, scale: 'css' });
+        await options.emulateMedia({ colorScheme: 'light' });
         await options.setViewportSize({ width: 1100, height: 850 });
         await options.screenshot({ path: 'desktop.png', fullPage: true, scale: 'css' });
     }
     await page.bringToFront();
-    assert.equal(await read(`send({type:'lvt:lookup',url:'http://localhost/visited'})`), '');
+    // The pointer was still on #a when the options tab took focus.
+    await page.mouse.move(200, 200);
+    await page.hover('#a');
+    await until('settings === null && !host?.isConnected');
+    assert.equal(await read(`send({type:'lvt:lookup',url:'http://localhost/visited'})`), null);
+    await options.bringToFront();
     await options.click('.remove-btn');
     await options.waitForSelector('#no-exclusions');
     await page.bringToFront();
-    await until('settings');
+    await page.hover('#edge');
+    await until('canvas.width');
     assert.match(await read(`send({type:'lvt:lookup',url:'http://localhost/visited'})`), /^Visited just now\n.+\n1 visit$/);
+    await worker.evaluate(() => chrome.bookmarks.create({ title: 'Saved', url: 'http://localhost/unknown' }));
+    assert.equal(await read(`send({type:'lvt:lookup',url:'http://localhost/unknown'})`), '\u2605 Bookmarked');
+    await options.bringToFront();
+    options.once('dialog', dialog => dialog.accept());
+    await options.click('#reset');
+    await options.waitForFunction(() => document.querySelector('#transparency-slider').value === '0.2');
+    assert.equal(await options.isChecked('#announce'), false);
+    assert.equal(await options.inputValue('#position'), 'auto');
 });

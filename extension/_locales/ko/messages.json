@@ -1,0 +1,195 @@
+{
+  "lang": { "message": "ko" },
+  "appName": {
+    "message": "링크 방문 기록 툴팁"
+  },
+  "description": {
+    "message": "링크의 최근 방문 시간과 북마크 여부를 확인하세요."
+  },
+  "toggle": {
+    "message": "클릭하여 툴팁 켜기 또는 끄기"
+  },
+  "disabled": {
+    "message": "툴팁이 꺼져 있습니다. 클릭하여 켜세요."
+  },
+  "paused": {
+    "message": "이 탭에서 일시 중지됨. 마우스 오른쪽 버튼으로 다시 시작하세요."
+  },
+  "excludedBy": {
+    "message": "$1 규칙으로 제외됨"
+  },
+  "site": {
+    "message": "이 사이트에서 끄기 또는 켜기"
+  },
+  "pause": {
+    "message": "이 탭에서 일시 중지 또는 다시 시작"
+  },
+  "manage": {
+    "message": "제외 사이트 관리"
+  },
+  "options": {
+    "message": "옵션"
+  },
+  "bookmarked": {
+    "message": "북마크됨"
+  },
+  "visited": {
+    "message": "$1 전 방문"
+  },
+  "justNow": {
+    "message": "방금 방문"
+  },
+  "dayOne": {
+    "message": "$1일"
+  },
+  "dayMany": {
+    "message": "$1일"
+  },
+  "hourOne": {
+    "message": "$1시간"
+  },
+  "hourMany": {
+    "message": "$1시간"
+  },
+  "minuteOne": {
+    "message": "$1분"
+  },
+  "minuteMany": {
+    "message": "$1분"
+  },
+  "visitOne": {
+    "message": "방문 $1회"
+  },
+  "visitMany": {
+    "message": "방문 $1회"
+  },
+  "optionsTitle": {
+    "message": "링크 방문 기록 툴팁 옵션"
+  },
+  "intro": {
+    "message": "링크에 마우스를 올리거나 Tab 키로 이동하세요. 별표는 북마크를 나타냅니다. Esc 키로 닫을 수 있습니다."
+  },
+  "details": {
+    "message": "링크 세부 정보"
+  },
+  "timestamp": {
+    "message": "날짜 및 시간 항상 표시 (또는 Shift 키를 누른 채 마우스 올리기)"
+  },
+  "count": {
+    "message": "Chrome에 저장된 방문 횟수 표시"
+  },
+  "local": {
+    "message": "이 기기에서 방문한 기록만 표시하고 집계"
+  },
+  "announce": {
+    "message": "Tab 키로 이동할 때 스크린 리더로 세부 정보 안내"
+  },
+  "timing": {
+    "message": "표시 시간"
+  },
+  "delay": {
+    "message": "표시 지연 (0~2000밀리초). 스쳐 지나는 링크를 건너뛰려면 120을 입력하세요."
+  },
+  "autoHide": {
+    "message": "링크에 머물러 있어도 일정 시간 후 숨기기"
+  },
+  "duration": {
+    "message": "숨기기까지 시간 (1~10초)"
+  },
+  "appearance": {
+    "message": "모양"
+  },
+  "preview": {
+    "message": "미리보기"
+  },
+  "opacity": {
+    "message": "배경 불투명도"
+  },
+  "transparent": {
+    "message": "기본 (20%)"
+  },
+  "balanced": {
+    "message": "균형 (50%)"
+  },
+  "readable": {
+    "message": "가독성 (65%)"
+  },
+  "contrast": {
+    "message": "고대비 (85%)"
+  },
+  "background": {
+    "message": "배경색"
+  },
+  "foreground": {
+    "message": "글자색"
+  },
+  "position": {
+    "message": "표시 위치"
+  },
+  "automatic": {
+    "message": "자동"
+  },
+  "topLeft": {
+    "message": "왼쪽 위"
+  },
+  "topRight": {
+    "message": "오른쪽 위"
+  },
+  "bottomLeft": {
+    "message": "왼쪽 아래"
+  },
+  "bottomRight": {
+    "message": "오른쪽 아래"
+  },
+  "domainHelp": {
+    "message": "각 도메인의 하위 도메인과 해당 사이트에 삽입된 페이지도 제외됩니다."
+  },
+  "domain": {
+    "message": "도메인"
+  },
+  "add": {
+    "message": "추가"
+  },
+  "remove": {
+    "message": "삭제"
+  },
+  "empty": {
+    "message": "제외된 사이트 없음"
+  },
+  "importDomains": {
+    "message": "JSON 가져오기"
+  },
+  "exportDomains": {
+    "message": "JSON 내보내기"
+  },
+  "merge": {
+    "message": "기존 목록을 유지하면서 도메인을 추가합니다. 내보내기 파일에는 제외된 도메인만 포함됩니다."
+  },
+  "reset": {
+    "message": "툴팁 기본 설정 복원"
+  },
+  "sync": {
+    "message": "Chrome 동기화를 사용할 수 있으면 설정과 제외 도메인이 동기화됩니다."
+  },
+  "confirmReset": {
+    "message": "툴팁 설정을 초기화할까요? 제외 사이트, 일시 중지된 탭 및 전체 사용 설정은 유지됩니다."
+  },
+  "saved": {
+    "message": "저장됨"
+  },
+  "duplicate": {
+    "message": "추가할 도메인 없음"
+  },
+  "invalid": {
+    "message": "example.com과 같은 도메인을 입력하세요."
+  },
+  "invalidImport": {
+    "message": "64KB 이하의 도메인 JSON 배열을 선택하세요."
+  },
+  "saveError": {
+    "message": "저장할 수 없습니다. Chrome 동기화 저장 용량을 확인하세요."
+  },
+  "loadError": {
+    "message": "설정을 불러올 수 없습니다."
+  }
+}

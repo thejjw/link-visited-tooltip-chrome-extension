@@ -1,0 +1,195 @@
+{
+  "lang": { "message": "en" },
+  "appName": {
+    "message": "Link Visited Tooltip"
+  },
+  "description": {
+    "message": "See when you last visited a link and whether it is bookmarked."
+  },
+  "toggle": {
+    "message": "Click to turn tooltips on or off"
+  },
+  "disabled": {
+    "message": "Tooltips off. Click to enable."
+  },
+  "paused": {
+    "message": "Paused in this tab. Right-click to resume."
+  },
+  "excludedBy": {
+    "message": "Excluded by $1"
+  },
+  "site": {
+    "message": "Disable or enable on this site"
+  },
+  "pause": {
+    "message": "Pause or resume this tab"
+  },
+  "manage": {
+    "message": "Manage excluded sites"
+  },
+  "options": {
+    "message": "Options"
+  },
+  "bookmarked": {
+    "message": "Bookmarked"
+  },
+  "visited": {
+    "message": "Visited $1 ago"
+  },
+  "justNow": {
+    "message": "Visited just now"
+  },
+  "dayOne": {
+    "message": "$1 day"
+  },
+  "dayMany": {
+    "message": "$1 days"
+  },
+  "hourOne": {
+    "message": "$1 hour"
+  },
+  "hourMany": {
+    "message": "$1 hours"
+  },
+  "minuteOne": {
+    "message": "$1 min"
+  },
+  "minuteMany": {
+    "message": "$1 mins"
+  },
+  "visitOne": {
+    "message": "$1 visit"
+  },
+  "visitMany": {
+    "message": "$1 visits"
+  },
+  "optionsTitle": {
+    "message": "Link Visited Tooltip Options"
+  },
+  "intro": {
+    "message": "Hover over a link or use Tab. A star marks bookmarks. Press Escape to dismiss."
+  },
+  "details": {
+    "message": "Link details"
+  },
+  "timestamp": {
+    "message": "Always show date and time (or hold Shift while hovering)"
+  },
+  "count": {
+    "message": "Show visit count from retained Chrome history"
+  },
+  "local": {
+    "message": "Only count and show visits from this device"
+  },
+  "announce": {
+    "message": "Announce details to screen readers when using Tab"
+  },
+  "timing": {
+    "message": "Timing"
+  },
+  "delay": {
+    "message": "Hover delay (0–2000 ms). Try 120 to skip links you pass over."
+  },
+  "autoHide": {
+    "message": "Hide after a timeout even if the link is still active"
+  },
+  "duration": {
+    "message": "Hide after (1–10 seconds)"
+  },
+  "appearance": {
+    "message": "Appearance"
+  },
+  "preview": {
+    "message": "Preview"
+  },
+  "opacity": {
+    "message": "Background opacity"
+  },
+  "transparent": {
+    "message": "Default (20%)"
+  },
+  "balanced": {
+    "message": "Balanced (50%)"
+  },
+  "readable": {
+    "message": "Readable (65%)"
+  },
+  "contrast": {
+    "message": "High contrast (85%)"
+  },
+  "background": {
+    "message": "Background color"
+  },
+  "foreground": {
+    "message": "Text color"
+  },
+  "position": {
+    "message": "Preferred position"
+  },
+  "automatic": {
+    "message": "Automatic"
+  },
+  "topLeft": {
+    "message": "Top left"
+  },
+  "topRight": {
+    "message": "Top right"
+  },
+  "bottomLeft": {
+    "message": "Bottom left"
+  },
+  "bottomRight": {
+    "message": "Bottom right"
+  },
+  "domainHelp": {
+    "message": "Each domain also excludes its subdomains and pages embedded on the site."
+  },
+  "domain": {
+    "message": "Domain"
+  },
+  "add": {
+    "message": "Add"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "empty": {
+    "message": "No excluded sites"
+  },
+  "importDomains": {
+    "message": "Import JSON"
+  },
+  "exportDomains": {
+    "message": "Export JSON"
+  },
+  "merge": {
+    "message": "Import adds domains without replacing your list. Exports contain only the excluded domains."
+  },
+  "reset": {
+    "message": "Reset tooltip preferences"
+  },
+  "sync": {
+    "message": "Preferences and excluded domains sync with Chrome when available."
+  },
+  "confirmReset": {
+    "message": "Restore tooltip defaults? Excluded sites, paused tabs and the global switch will not change."
+  },
+  "saved": {
+    "message": "Saved"
+  },
+  "duplicate": {
+    "message": "No new domains"
+  },
+  "invalid": {
+    "message": "Enter a domain such as example.com."
+  },
+  "invalidImport": {
+    "message": "Choose a JSON array of domains up to 64 KB."
+  },
+  "saveError": {
+    "message": "Could not save. Check Chrome sync storage limits."
+  },
+  "loadError": {
+    "message": "Could not load settings."
+  }
+}

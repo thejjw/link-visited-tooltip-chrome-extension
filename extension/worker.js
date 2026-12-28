@@ -101,7 +101,11 @@ async function lookup(message, sender) {
     if (local.lvt_disabled || !allowedPage(sender.tab.url, domain_exclusions) ||
         !allowedPage(frame, domain_exclusions)) return '';
     const query = { url: url.href };
-    const [visits, bookmarked] = await Promise.all([chrome.history.getVisits(query), hasBookmark(query)]);
+    // A history API failure must not discard a successful bookmark match.
+    const [visits, bookmarked] = await Promise.all([
+        chrome.history.getVisits(query).catch(() => []),
+        hasBookmark(query)
+    ]);
     return formatVisit(visits, bookmarked, options, message.details);
 }
 

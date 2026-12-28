@@ -7,7 +7,7 @@ const ko = require('../extension/_locales/ko/messages.json');
 
 // Isolate each worker and count privileged calls, not just empty replies.
 function worker(messages = en) {
-    const local = {}, sync = {}, session = {}, calls = [], listeners = {};
+    const local = {}, sync = {}, session = { badges_ready: true }, calls = [], listeners = {};
     const tab = { id: 7, url: 'https://shop.example.org/' };
     const sender = { tab, url: 'https://frame.test/' };
     const event = key => ({ addListener(fn) { listeners[key] = fn; } });
@@ -25,7 +25,7 @@ function worker(messages = en) {
         action: { onClicked: event('toggle'), setBadgeText: ({ text }) => { listeners.badge = text; }, setTitle() {}, setBadgeBackgroundColor() {} },
         contextMenus: { onClicked: event('menu'), removeAll() {}, create() {} },
         runtime: { onInstalled: event('install'), onStartup: event('startup'), onMessage: event('message'), getURL: value => value },
-        history: { async getVisits() { calls.push('history'); return [{ visitTime: Date.now(), isLocal: true }]; } },
+        history: { onVisitRemoved: event('removed'), async getVisits() { calls.push('history'); return [{ visitTime: Date.now(), isLocal: true }]; } },
         bookmarks: { async search() { calls.push('bookmarks'); return [{}]; } }
     };
     const navigator = { locks: { request: (_, run) => run() } };
@@ -46,7 +46,7 @@ test('OFF survives extension and browser updates', async () => {
     await listeners.toggle();
     for (const reason of ['update', 'chrome_update']) {
         await listeners.install({ reason });
-        await listeners.change({}, 'local');
+        await listeners.change({ lvt_disabled: { newValue: true } }, 'local');
         assert.equal(listeners.badge, 'OFF');
         assert.equal(await lookup(), null);
     }
@@ -113,10 +113,12 @@ test('bookmark and history errors are independent, count and time share device s
     const newest = Date.now() - 3905000;
     chrome.history.getVisits = async () => { throw Error('history unavailable'); };
     assert.equal(await lookup(), '\u2605 Bookmarked');
+    chrome.bookmarks.search = async () => [];
+    assert.ok((await lookup()).error);
     chrome.history.getVisits = async () => [];
-    assert.equal(await lookup(), '\u2605 Bookmarked');
-    chrome.bookmarks.search = async () => { throw Error('bookmarks unavailable'); };
     assert.equal(await lookup(), '');
+    chrome.bookmarks.search = async () => { throw Error('bookmarks unavailable'); };
+    assert.ok((await lookup()).error);
     chrome.history.getVisits = async () => [{ visitTime: newest, isLocal: false }, { visitTime: newest - 86400000, isLocal: true }];
     const relative = 'Visited 1 hour, 5 mins ago';
     assert.equal(await lookup(), relative);
@@ -126,8 +128,57 @@ test('bookmark and history errors are independent, count and time share device s
     assert.equal(await lookup(), detailed + '\n2 visits');
     sync.local_only = true;
     assert.match(await lookup(), /^Visited 1 day ago\n.+\n1 visit$/);
+    chrome.bookmarks.search = async () => [];
     chrome.history.getVisits = async () => [{ visitTime: newest, isLocal: false }];
     assert.equal(await lookup(), '');
+});
+
+test('Incognito returns only bookmarks and never syncs the private hostname', async () => {
+    const { tab, sync, menu, lookup, calls } = worker();
+    tab.incognito = true;
+    sync.show_count = sync.show_timestamp = true;
+    assert.equal(await lookup(tab.url, true), '\u2605 Bookmarked');
+    assert.deepEqual(calls, ['bookmarks']);
+    await menu('site');
+    assert.equal(await lookup(), null);
+    assert.equal(sync.domain_exclusions, undefined);
+    await menu('site');
+    assert.equal(await lookup(), '\u2605 Bookmarked');
+    sync.domain_exclusions = ['example.org'];
+    assert.equal(await lookup(), null);
+});
+
+test('bulk badge changes share reads, cosmetic changes only invalidate', async () => {
+    const { chrome, listeners, sync } = worker();
+    const tabs = Array.from({ length: 20 }, (_, id) => ({ id, url: `https://${id}.test/` }));
+    chrome.tabs.query = async () => tabs;
+    let reads = 0, invalidations = 0;
+    const badges = [];
+    chrome.action.setBadgeText = ({ text }) => badges.push(text);
+    chrome.tabs.sendMessage = async (_, msg) => { if (msg.type === 'lvt:invalidate') invalidations++; };
+    for (const area of [chrome.storage.sync, chrome.storage.local, chrome.storage.session]) {
+        const get = area.get;
+        area.get = key => { reads++; return get(key); };
+    }
+    await listeners.change({ tooltip_opacity: { newValue: 0.65 } }, 'sync');
+    assert.equal(invalidations, tabs.length);
+    assert.equal(reads, 0);
+    assert.deepEqual(badges, []);
+    sync.domain_exclusions = ['0.test'];
+    await listeners.change({ domain_exclusions: { newValue: sync.domain_exclusions } }, 'sync');
+    assert.equal(reads, 3);
+    assert.deepEqual(badges, ['X', ...Array(19).fill('')]);
+});
+
+test('history deletion drops results without distributing URLs or changing private tabs', async () => {
+    const { chrome, listeners } = worker();
+    chrome.tabs.query = async () => [{ id: 1 }, { id: 2, incognito: true }];
+    const messages = [];
+    chrome.tabs.sendMessage = async (id, msg) => messages.push([id, { ...msg }]);
+    for (const change of [{ allHistory: false, urls: ['https://example.org/'] }, { allHistory: true, urls: [] }]) {
+        await listeners.removed(change);
+        assert.deepEqual(messages.splice(0), [[1, { type: 'lvt:clear' }]]);
+    }
 });
 
 test('Korean localized visit text and matching catalog keys', async () => {

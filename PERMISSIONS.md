@@ -11,14 +11,14 @@ This document provides detailed explanation for each permission requested by the
 ### `<all_urls>`
 **Justification:** The extension requests access to all URLs so it can display tooltips on any website you visit. Content scripts must be injected into all pages to detect link hover events and show visit history tooltips. Without this permission, the extension cannot function on user-visited websites.
 
-**Technical necessity:** The core functionality requires monitoring mouse hover events over links across all websites to display visit history information.
+**Technical necessity:** Content script matches enable hover and keyboard detection. Host access lets the worker check the top-level tab URL against exclusions even for requests from embedded frames, without requesting `tabs`.
 
 ---
 
 ## API Permissions
 
-### `bookmarks`
-**Justification:** Required to check if links are bookmarked and display the ★ symbol in tooltips. The extension enhances user experience by showing bookmark status alongside visit history.
+### `bookmarks` (optional)
+**Justification:** Enable Bookmark star in Options to allow bookmark checks on this device. Turning it off removes the permission. Visit times work without it.
 
 **Technical necessity:** Uses `chrome.bookmarks.search()` to query bookmark status for each hovered link.
 
@@ -33,7 +33,7 @@ This document provides detailed explanation for each permission requested by the
 **Technical necessity:** Uses `chrome.storage.sync` for domain exclusions (synced settings) and `chrome.storage.local` for per-installation enable/disable state.
 
 ### `contextMenus`
-**Justification:** Required to add "Options" menu item when right-clicking the extension icon, providing easy access to configuration settings.
+**Justification:** Adds "Options" and "Disable on this site" when right-clicking the extension icon.
 
 **Technical necessity:** Uses `chrome.contextMenus.create()` to add options access via right-click menu.
 

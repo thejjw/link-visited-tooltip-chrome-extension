@@ -17,8 +17,8 @@ This document provides detailed explanation for each permission requested by the
 
 ## API Permissions
 
-### `bookmarks` (optional)
-**Justification:** Enable Bookmark star in Options to allow bookmark checks on this device. Turning it off removes the permission. Visit times work without it.
+### `bookmarks`
+**Justification:** Required to show a star on bookmarked links and identify bookmarked links even when they have no retained visits.
 
 **Technical necessity:** Uses `chrome.bookmarks.search()` to query bookmark status for each hovered link.
 
@@ -30,10 +30,10 @@ This document provides detailed explanation for each permission requested by the
 ### `storage`
 **Justification:** Required to store user preferences including domain exclusions and enable/disable state. Settings are synced across devices for better user experience.
 
-**Technical necessity:** Uses `chrome.storage.sync` for domain exclusions (synced settings) and `chrome.storage.local` for per-installation enable/disable state.
+**Technical necessity:** Uses `chrome.storage.sync` for preferences and exclusions, `chrome.storage.local` for OFF and `chrome.storage.session` for temporary tab pauses. The worker restricts access to trusted extension contexts.
 
 ### `contextMenus`
-**Justification:** Adds "Options" and "Disable on this site" when right-clicking the extension icon.
+**Justification:** Provides site exclusion, tab pause, exclusion management and options actions on the extension icon.
 
 **Technical necessity:** Uses `chrome.contextMenus.create()` to add options access via right-click menu.
 

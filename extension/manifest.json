@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Link Visited Tooltip",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "description": "Shows a tooltip on link hover indicating when a link was last visited.",
     "author": "@thejjw",
     "icons": {
@@ -10,8 +10,8 @@
         "48": "icons/icon48.png",
         "128": "icons/icon128.png"
     },
+    "optional_permissions": ["bookmarks"],
     "permissions": [
-        "bookmarks",
         "history",
         "storage",
         "contextMenus"
@@ -20,7 +20,7 @@
         "<all_urls>"
     ],
     "background": {
-        "service_worker": "background.js"
+        "service_worker": "worker.js"
     },
     "action": {
         "default_icon": {

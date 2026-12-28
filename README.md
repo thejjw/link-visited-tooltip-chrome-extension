@@ -42,10 +42,12 @@ _(Note: The Chrome Web Store version may not always have the latest updates.)_
 - **Pause or resume this tab** lasts across navigation until resumed, the tab closes, or the extension or browser restarts. `OFF` means globally disabled, `II` paused, `X` excluded and `!` a failed save. Hover over the toolbar icon for details.
 - Export excluded domains as a JSON array. Import merges a list such as `["example.org","app.example.com"]` without removing existing domains. Files must be at most 64 KB and the merged list must fit Chrome sync storage.
 - Links inside open shadow trees are supported. The tooltip stays inside its frame. Chrome restricts access on some pages, and file URLs require explicit access.
+- Removing any history entry dismisses open tooltips in regular tabs. Move off the link and back to check again. This avoids sending deleted URLs to pages.
+- If you allow the extension in Incognito, only bookmark status is shown. Existing site exclusions still apply. Both site and tab menu actions pause or resume the private tab without syncing its hostname. Settings open in a regular window.
 
 ## Tests
 
-With Node 24+, Git, tar and a full clone, run `npm ci`, `npm run browser:install`, then `npm test`. The upgrade test uses a disposable Chromium profile with the original 1.6.0 release. Run `.\tests\package.ps1` in PowerShell to create and verify `extension.zip`. Test dependencies are not included in the extension.
+On Windows with Node 24+, Git and a full clone, run `npm ci`, `npm run browser:install`, then `npm test`. The test command builds and checks `extension.zip` first. Chromium loads the extracted release files in disposable profiles, including an upgrade from the original 1.6.0 release. Test dependencies are not included in the ZIP.
 
 ## License
 See [LICENSE](LICENSE).

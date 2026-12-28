@@ -18,11 +18,9 @@ for (const optional of [false, true]) {
         execFileSync('git', ['-C', repo, 'archive', '-o', archive, '9920803544', 'extension']);
         execFileSync('tar', ['-xf', 'previous.tar'], { cwd: temp });
         if (optional) {
-            // Exercise the unpublished 1.6.1 permission transition without depending
-            // on a development commit surviving a squash merge.
+            // Vary only the bookmark grant; both upgrade paths start at 1.6.0.
             const file = path.join(ext, 'manifest.json');
             const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
-            manifest.version = '1.6.1';
             manifest.optional_permissions = ['bookmarks'];
             manifest.permissions = manifest.permissions.filter(name => name !== 'bookmarks');
             fs.writeFileSync(file, JSON.stringify(manifest));

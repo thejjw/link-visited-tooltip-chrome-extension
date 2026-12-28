@@ -6,7 +6,7 @@ A minimal Chrome extension that shows a tooltip when you hover over a link, indi
 
 - **Simple tooltip:** On hovering any link, a small black tooltip appears near the cursor if you have visited the link before or if it's bookmarked.
 - **Visit time:** The tooltip displays how long ago you last visited the link (e.g., "Visited 2 hours, 5 mins ago").
-- **Bookmarks:** A star appears automatically for bookmarked links. Bookmark access is required, as in 1.6.0. If you installed a build with optional access, Chrome may ask you to approve the permission again.
+- **Bookmarks:** A star appears automatically for bookmarked links. Bookmark access is required.
 - **Visit details:** Hold Shift while moving onto a link for the local date and time. Options can always show this and the number of visits still in Chrome history.
 - **Keyboard:** Tab or Shift+Tab to links. Escape dismisses the tooltip. Enable screen reader announcements in Options to expose focused link details to assistive technology.
 - **History source:** Include available synced visits by default or limit timestamps and counts to visits from this device.
@@ -45,7 +45,7 @@ _(Note: The Chrome Web Store version may not always have the latest updates.)_
 
 ## Tests
 
-With Node 24+, Git, tar and a full clone, run `npm ci`, `npm run browser:install`, then `npm test`. The upgrade tests use disposable Chromium profiles with the original 1.6.0 release and a variant configured with optional bookmarks. Run `.\tests\package.ps1` in PowerShell to create and verify `extension.zip`. Test dependencies are not included in the extension.
+With Node 24+, Git, tar and a full clone, run `npm ci`, `npm run browser:install`, then `npm test`. The upgrade test uses a disposable Chromium profile with the original 1.6.0 release. Run `.\tests\package.ps1` in PowerShell to create and verify `extension.zip`. Test dependencies are not included in the extension.
 
 ## License
 See [LICENSE](LICENSE).

@@ -1,0 +1,12 @@
+{
+  "name": "link-visited-tooltip",
+  "private": true,
+  "scripts": {
+    "pretest": "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File tests/package.ps1",
+    "test": "node --test tests/background.test.cjs tests/browser.cjs tests/upgrade.cjs",
+    "browser:install": "playwright-core install chromium"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

@@ -1,0 +1,52 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const extract = require('./extract.cjs');
+
+// Keep both the profile and unpacked path stable so Chrome updates the same installation.
+test('unpacked upgrade from 1.6.0 preserves OFF, preferences and bookmark access', async t => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lvt-upgrade-'));
+    t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }));
+    const ext = path.join(temp, 'extension');
+    const repo = path.resolve(__dirname, '..');
+    const archive = path.join(temp, 'previous.tar');
+    execFileSync('git', ['-C', repo, 'archive', '-o', archive, '9920803544', 'extension']);
+    execFileSync('tar', ['-xf', 'previous.tar'], { cwd: temp });
+    const launch = () => chromium.launchPersistentContext(path.join(temp, 'profile'), {
+        channel: 'chromium', headless: true, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`]
+    });
+    const service = context => context.serviceWorkers()[0] || context.waitForEvent('serviceworker', { timeout: 8000 });
+    const old = await launch();
+    try {
+        const worker = await service(old);
+        const options = await old.newPage();
+        await options.goto(`chrome-extension://${new URL(worker.url()).host}/options.html`);
+        await options.waitForSelector('#version:not(:empty)');
+        await options.waitForFunction(async () => (await chrome.storage.local.get('lvt_disabled')).lvt_disabled === false);
+        assert.ok(await worker.evaluate(() => chrome.permissions.contains({ permissions: ['bookmarks'] })));
+        await worker.evaluate(async () => {
+            await chrome.storage.local.set({ lvt_disabled: true });
+            await chrome.storage.sync.set({ tooltip_opacity: 0.5, domain_exclusions: ['my_app.test'] });
+        });
+    } finally { await old.close(); }
+    fs.rmSync(ext, { recursive: true });
+    extract(t, ext);
+    const context = await launch();
+    try {
+        const worker = await service(context);
+        const options = await context.newPage();
+        await options.goto(`chrome-extension://${new URL(worker.url()).host}/options.html`);
+        await options.waitForFunction(() => document.querySelector('#transparency-slider').value === '0.5');
+        assert.equal(await options.locator('.domain-item span').textContent(), 'my_app.test');
+        assert.ok(await worker.evaluate(async () => (await chrome.storage.local.get('lvt_disabled')).lvt_disabled));
+        assert.ok(await worker.evaluate(() => chrome.permissions.contains({ permissions: ['bookmarks'] })));
+        await options.waitForFunction(async () => {
+            const tab = await chrome.tabs.getCurrent();
+            return await chrome.action.getBadgeText({ tabId: tab.id }) === 'OFF';
+        }, null, { timeout: 4000 });
+    } finally { await context.close(); }
+});

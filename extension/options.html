@@ -1,117 +1,63 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Link Visited Tooltip - Options</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title data-msg="optionsTitle"></title>
     <link rel="stylesheet" href="options.css">
+    <script src="settings.js" defer></script>
+    <script src="options.js" defer></script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>Link Visited Tooltip Options</h1>
-            <p>Configure domain exclusions where the tooltip should not appear</p>
-        </header>
-
-        <main>
-            <section class="appearance-section">
-                <h2>Appearance</h2>
-                <div class="setting-item">
-                    <label class="setting-label" for="autohide-enabled">
-                        <span class="setting-text">
-                            <strong>Auto-hide tooltip</strong>
-                            <span class="setting-description">Clear a stale tooltip after a few seconds (useful when the page changes under the cursor). The tooltip stays while the pointer still points to the same link.</span>
-                        </span>
-                        <input type="checkbox" id="autohide-enabled" />
-                    </label>
-
-                    <div class="autohide-controls" id="autohide-controls">
-                        <label for="autohide-secs">Hide after (seconds):</label>
-                        <div class="input-group">
-                            <input type="number" id="autohide-secs" min="1" max="10" step="1" value="5" />
-                        </div>
-                        <label class="sub-option" for="autohide-hide-even-hovering">
-                            <input type="checkbox" id="autohide-hide-even-hovering" />
-                            <span>Hide even while the pointer is still on the same link</span>
-                        </label>
-                    </div>
-                </div>
-                <div class="setting-item">
-                    <label class="setting-label">
-                        <span class="setting-text">
-                            <strong>Tooltip Transparency</strong>
-                            <span class="setting-description">Adjust how transparent the tooltip appears over content</span>
-                        </span>
-                    </label>
-                    
-                    <div class="transparency-controls">
-                        <div class="slider-container">
-                            <input type="range" id="transparency-slider" min="0.2" max="0.85" step="0.05" value="0.2" />
-                            <div class="slider-labels">
-                                <span>More Transparent</span>
-                                <span>Less Transparent</span>
-                            </div>
-                        </div>
-                        
-                        <div class="preset-buttons">
-                            <button type="button" class="preset-btn" data-value="0.2">Very Transparent (Default)</button>
-                            <button type="button" class="preset-btn" data-value="0.5">Balanced</button>
-                            <button type="button" class="preset-btn" data-value="0.85">Opaque</button>
-                        </div>
-                        
-                        <div class="preview-container">
-                            <div class="preview-label">Preview:</div>
-                            <div class="tooltip-preview" id="tooltip-preview">
-                                <div class="sample-content">Sample webpage content behind tooltip</div>
-                                <div class="tooltip-sample">★ Visited 2 hours ago</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <section class="exclusions-section">
-                <h2>Domain Exclusions</h2>
-                <p class="help-text">
-                    Add domains where you don't want the tooltip to appear. Use specific domains like "apps.domain.com" 
-                    to exclude only that domain, or use "domain.com" to exclude all subdomains. Domain exclusions work 
-                    without visual indicators on the extension icon. (due to no "tabs" permission)
-                </p>
-
-                <div class="add-domain">
-                    <label for="domain-input">Add domain:</label>
-                    <div class="input-group">
-                        <input type="text" id="domain-input" placeholder="example.com" />
-                        <button id="add-btn">Add</button>
-                    </div>
-                </div>
-
-                <div class="exclusions-list">
-                    <h3>Excluded Domains</h3>
-                    <div id="exclusions-container">
-                        <p id="no-exclusions" class="empty-state">No domains excluded</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="examples-section">
-                <h3>Pattern Examples</h3>
-                <ul class="examples">
-                    <li><code>example.com</code> - Excludes example.com and all subdomains (a.example.com, b.example.com, etc.)</li>
-                    <li><code>app.example.com</code> - Excludes app.example.com and its subdomains, but won't block example.com</li>
-                </ul>
-            </section>
-        </main>
-
-        <footer>
-            <div class="storage-status">
-                <span id="storage-type"></span>
+    <main>
+        <header><h1 data-msg="optionsTitle"></h1><p data-msg="intro"></p></header>
+        <section>
+            <h2 data-msg="details"></h2>
+            <label><span data-msg="timestamp"></span><input type="checkbox" id="timestamp"></label>
+            <label><span data-msg="count"></span><input type="checkbox" id="count"></label>
+            <label><span data-msg="local"></span><input type="checkbox" id="local"></label>
+            <label><span data-msg="announce"></span><input type="checkbox" id="announce"></label>
+        </section>
+        <section>
+            <h2 data-msg="timing"></h2>
+            <label><span data-msg="delay"></span><input type="number" id="delay" min="0" max="2000" step="1"></label>
+            <label><span data-msg="autoHide"></span><input type="checkbox" id="autohide-enabled"></label>
+            <label><span data-msg="duration"></span><input type="number" id="autohide-secs" min="1" max="10" step="1"></label>
+        </section>
+        <section>
+            <h2 data-msg="appearance"></h2>
+            <div id="preview"><span data-msg="preview"></span><div id="sample"></div></div>
+            <label><span data-msg="opacity"></span><input type="range" id="transparency-slider" min="0.2" max="0.85" step="0.05"></label>
+            <div class="row">
+                <button data-value="0.2" data-msg="transparent"></button>
+                <button data-value="0.5" data-msg="balanced"></button>
+                <button data-value="0.65" data-msg="readable"></button>
+                <button data-value="0.85" data-msg="contrast"></button>
             </div>
-            <div class="status" id="status"></div>
-            <div class="copyright">© 2025 @thejjw • <span id="version"></span></div>
-        </footer>
-    </div>
-
-    <script src="options.js"></script>
+            <label><span data-msg="background"></span><input id="background" type="color"></label>
+            <label><span data-msg="foreground"></span><input id="foreground" type="color"></label>
+            <label><span data-msg="position"></span><select id="position">
+                <option value="auto" data-msg="automatic"></option>
+                <option value="top-left" data-msg="topLeft"></option>
+                <option value="top-right" data-msg="topRight"></option>
+                <option value="bottom-left" data-msg="bottomLeft"></option>
+                <option value="bottom-right" data-msg="bottomRight"></option>
+            </select></label>
+        </section>
+        <section id="domains">
+            <h2 data-msg="manage"></h2>
+            <p data-msg="domainHelp"></p>
+            <form class="row"><input id="domain-input" type="text" placeholder="example.com" required>
+                <button type="submit" data-msg="add"></button></form>
+            <div id="exclusions-container"></div>
+            <p id="no-exclusions" data-msg="empty"></p>
+            <div class="row"><button id="import" data-msg="importDomains"></button>
+                <input type="file" id="file" accept=".json,application/json" hidden>
+                <button id="export" data-msg="exportDomains"></button></div>
+            <p data-msg="merge"></p>
+        </section>
+        <footer><button id="reset" data-msg="reset"></button><p data-msg="sync"></p><small id="version"></small></footer>
+    </main>
+    <div id="status" role="status"></div>
 </body>
 </html>

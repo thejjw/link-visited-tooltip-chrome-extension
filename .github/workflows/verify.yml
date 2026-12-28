@@ -1,0 +1,26 @@
+name: Verify extension
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run browser:install
+      - run: npm test
+        shell: powershell
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: extension.zip
+          archive: false
+          if-no-files-found: error

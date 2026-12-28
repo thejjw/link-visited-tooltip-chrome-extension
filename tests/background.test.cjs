@@ -15,7 +15,7 @@ function worker() {
         contextMenus: { onClicked: event('menu'), removeAll() {}, create() {} },
         runtime: { onInstalled: event('install'), onMessage: event('message') },
         permissions: { onRemoved: event('revoke') },
-        history: { getVisits() { calls.push('history'); return [{ visitTime: Date.now() }]; } },
+        history: { async getVisits() { calls.push('history'); return [{ visitTime: Date.now() }]; } },
         bookmarks: { search() { calls.push('bookmarks'); return [{}]; } }
     };
     vm.runInNewContext(source, { chrome, URL });
@@ -74,11 +74,13 @@ test('site action deduplicates the top-level hostname and honors parents', async
 test('optional bookmarks, latest visit, exact time and retained count', async () => {
     const { chrome, sync, lookup } = worker();
     const newest = Date.now() - 3905000;
-    chrome.history.getVisits = () => [];
+    chrome.history.getVisits = async () => { throw Error('history unavailable'); };
+    assert.equal(await lookup(), '\u2605 Bookmarked');
+    chrome.history.getVisits = async () => [];
     assert.equal(await lookup(), '\u2605 Bookmarked');
     delete chrome.bookmarks;
     assert.equal(await lookup(), '');
-    chrome.history.getVisits = () => [{ visitTime: newest }, { visitTime: newest - 86400000 }];
+    chrome.history.getVisits = async () => [{ visitTime: newest }, { visitTime: newest - 86400000 }];
     const relative = 'Visited 1 hour, 5 mins ago';
     assert.equal(await lookup(), relative);
     const detailed = relative + '\n' + new Date(newest).toLocaleString();
